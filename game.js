@@ -7,56 +7,81 @@ const centerY = canvas.height / 2;
 
 const keys = {};
 
+const levels = [
+  { name: "Training Ring", speed: 0.045, target: 100, temperature: 25, hazards: 0 },
+  { name: "Dual Current", speed: 0.040, target: 100, temperature: 35, hazards: 2 },
+  { name: "Thermal Instability", speed: 0.035, target: 100, temperature: 55, hazards: 4 },
+  { name: "Decay Corridor", speed: 0.030, target: 100, temperature: 65, hazards: 6 },
+  { name: "Cyclotron Mastery", speed: 0.025, target: 100, temperature: 75, hazards: 8 }
+];
+
+let currentLevel = 1;
+let unlockedLevel = Number(localStorage.getItem("isotopeUnlockedLevel")) || 1;
+unlockedLevel = Math.max(1, Math.min(5, unlockedLevel));
+
 let rotation = 0;
-let rotationSpeed = 0.025;
 let score = 0;
 let ratchetCount = 0;
 let gameStarted = false;
 let levelComplete = false;
 let gameOver = false;
 let paused = false;
-
 let activeLane = 1;
 let temperature = 25;
-let temperatureDirection = 1;
 let instability = 0;
 let disruptionTimer = 0;
 let frame = 0;
 let collisionWarning = "";
 let clearedObstacles = 0;
 
-const barges = [
-  { lane: 0, x: 0, y: centerY - 130, progress: 0, width: 65, height: 30 },
-  { lane: 1, x: 0, y: centerY, progress: 0, width: 65, height: 30 },
-  { lane: 2, x: 0, y: centerY + 130, progress: 0, width: 65, height: 30 }
-];
+let barges = [];
+let obstacles = [];
+let particles = [];
 
-const obstacles = [];
+function createLevel() {
+  const config = levels[currentLevel - 1];
 
-for (let lane = 0; lane < 3; lane++) {
-  obstacles.push({
-    lane,
-    x: centerX + 80,
-    y: centerY + (lane - 1) * 130,
-    active: true,
-    health: 100
-  });
+  rotation = 0;
+  temperature = config.temperature;
+  instability = 0;
+  disruptionTimer = 0;
+  frame = 0;
+  activeLane = 1;
+  score = 0;
+  ratchetCount = 0;
+  clearedObstacles = 0;
+  collisionWarning = "";
+  levelComplete = false;
+  gameOver = false;
+  paused = false;
 
-  obstacles.push({
-    lane,
-    x: centerX - 10,
-    y: centerY + (lane - 1) * 130,
-    active: true,
-    health: 100
-  });
+  barges = [
+    { lane: 0, y: centerY - 130, progress: 0, width: 65, height: 30 },
+    { lane: 1, y: centerY, progress: 0, width: 65, height: 30 },
+    { lane: 2, y: centerY + 130, progress: 0, width: 65, height: 30 }
+  ];
+
+  obstacles = [];
+
+  for (let lane = 0; lane < 3; lane++) {
+    for (let i = 0; i < config.hazards / 3; i++) {
+      obstacles.push({
+        lane,
+        x: centerX + 80 - i * 45,
+        y: centerY + (lane - 1) * 130,
+        active: true,
+        health: 50
+      });
+    }
+  }
+
+  particles = Array.from({ length: 10 + currentLevel * 2 }, (_, i) => ({
+    angle: (Math.PI * 2 * i) / (10 + currentLevel * 2),
+    radius: 115 + Math.random() * 65,
+    speed: 0.008 + Math.random() * 0.012,
+    size: 3 + Math.random() * 3
+  }));
 }
-
-const particles = Array.from({ length: 16 }, (_, i) => ({
-  angle: (Math.PI * 2 * i) / 16,
-  radius: 115 + Math.random() * 65,
-  speed: 0.008 + Math.random() * 0.012,
-  size: 3 + Math.random() * 3
-}));
 
 function getBargeX(barge) {
   return centerX + 180 - barge.progress * 1.2;
@@ -66,9 +91,7 @@ function drawBackground() {
   ctx.fillStyle = "#07131d";
   ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-  ctx.strokeStyle = "rgba(50, 190, 220, 0.12)";
-  ctx.lineWidth = 1;
-
+  ctx.strokeStyle = "rgba(50,190,220,0.12)";
   for (let x = 0; x < canvas.width; x += 40) {
     ctx.beginPath();
     ctx.moveTo(x, 0);
@@ -107,12 +130,12 @@ function drawRings() {
 }
 
 function drawParticles() {
-  particles.forEach(particle => {
-    const x = centerX + Math.cos(particle.angle) * particle.radius;
-    const y = centerY + Math.sin(particle.angle) * particle.radius;
+  particles.forEach(p => {
+    const x = centerX + Math.cos(p.angle) * p.radius;
+    const y = centerY + Math.sin(p.angle) * p.radius;
 
     ctx.beginPath();
-    ctx.arc(x, y, particle.size, 0, Math.PI * 2);
+    ctx.arc(x, y, p.size, 0, Math.PI * 2);
     ctx.fillStyle = "#ffb347";
     ctx.shadowBlur = 12;
     ctx.shadowColor = "#ff8c00";
@@ -149,19 +172,13 @@ function drawCapstan() {
 }
 
 function drawObstacles() {
-  obstacles.forEach(obstacle => {
-    if (!obstacle.active) return;
+  obstacles.forEach(o => {
+    if (!o.active) return;
 
     ctx.fillStyle = "#b74444";
-    ctx.fillRect(obstacle.x - 10, obstacle.y - 15, 20, 30);
-
+    ctx.fillRect(o.x - 10, o.y - 15, 20, 30);
     ctx.strokeStyle = "#ff8a8a";
-    ctx.lineWidth = 2;
-    ctx.strokeRect(obstacle.x - 10, obstacle.y - 15, 20, 30);
-
-    ctx.fillStyle = "#f5d6d6";
-    ctx.font = "10px Arial";
-    ctx.fillText("!", obstacle.x - 3, obstacle.y + 4);
+    ctx.strokeRect(o.x - 10, o.y - 15, 20, 30);
   });
 }
 
@@ -177,81 +194,57 @@ function drawBarge(barge) {
   ctx.stroke();
 
   ctx.fillStyle = barge.lane === activeLane ? "#36c9dc" : "#36758a";
-  ctx.fillRect(x - barge.width / 2, barge.y - barge.height / 2,
-    barge.width, barge.height);
-
-  ctx.fillStyle = "#eaffff";
-  ctx.fillRect(x - 18, barge.y - 5, 36, 10);
-
-  ctx.fillStyle = "#17313d";
-  ctx.fillRect(30, barge.y - 7, 120, 14);
-
-  ctx.fillStyle = "#40e6a0";
-  ctx.fillRect(30, barge.y - 7, 120 * barge.progress / 100, 14);
+  ctx.fillRect(x - 32, barge.y - 15, 65, 30);
 
   ctx.fillStyle = "#ffffff";
   ctx.font = "11px Arial";
   ctx.fillText(`LANE ${barge.lane + 1}`, 35, barge.y - 16);
-}
 
-function drawDocks() {
-  barges.forEach(barge => {
-    ctx.fillStyle = "#164b39";
-    ctx.fillRect(25, barge.y - 22, 10, 44);
-    ctx.fillStyle = "#55e6a2";
-    ctx.fillRect(20, barge.y - 22, 5, 44);
-  });
+  ctx.fillStyle = "#263d4b";
+  ctx.fillRect(30, barge.y + 20, 120, 9);
+
+  ctx.fillStyle = "#40e6a0";
+  ctx.fillRect(30, barge.y + 20, 120 * barge.progress / 100, 9);
 }
 
 function drawHUD() {
   ctx.fillStyle = "#e7faff";
-  ctx.font = "bold 16px Arial";
-  ctx.fillText(`SCORE: ${score}`, 20, 25);
-  ctx.fillText(`RATCHETS: ${ratchetCount}`, 20, 48);
+  ctx.font = "bold 15px Arial";
+  ctx.fillText(`LEVEL ${currentLevel}: ${levels[currentLevel - 1].name}`, 20, 25);
+  ctx.fillText(`SCORE: ${score}`, 20, 48);
   ctx.fillText(`TEMPERATURE: ${Math.round(temperature)}°C`, 20, 71);
   ctx.fillText(`INSTABILITY: ${Math.round(instability)}%`, 20, 94);
 
   ctx.fillStyle = "#58ff9a";
-  ctx.font = "bold 15px Arial";
-  ctx.fillText("FINAL CHALLENGE: ALL SYSTEMS ACTIVE", 250, 30);
+  ctx.fillText(`UNLOCKED LEVELS: ${unlockedLevel}/5`, 710, 25);
 
   ctx.fillStyle = "#ffffff";
-  ctx.font = "13px Arial";
-  ctx.fillText(`ACTIVE LANE: ${activeLane + 1}`, 740, 25);
-  ctx.fillText(`OBSTACLES CLEARED: ${clearedObstacles}`, 700, 48);
+  ctx.font = "12px Arial";
+  ctx.fillText(`ACTIVE LANE: ${activeLane + 1}`, 710, 48);
+  ctx.fillText(`CLEARED OBSTACLES: ${clearedObstacles}`, 710, 68);
 
   if (collisionWarning) {
     ctx.fillStyle = "#ff7777";
-    ctx.font = "bold 16px Arial";
+    ctx.font = "bold 15px Arial";
     ctx.fillText(collisionWarning, 330, 470);
   }
 
   ctx.fillStyle = "#8ed9e8";
   ctx.font = "12px Arial";
-  ctx.fillText("A/D: ROTATE | SPACE: HAUL | 1/2/3: SELECT LANE | P: PAUSE", 230, 495);
-}
-
-function drawTemperatureBar() {
-  ctx.fillStyle = "#263d4b";
-  ctx.fillRect(700, 65, 150, 12);
-
-  const width = Math.max(0, Math.min(150, temperature / 100 * 150));
-
-  ctx.fillStyle = temperature > 70 ? "#ff5b5b" : "#36d7e5";
-  ctx.fillRect(700, 65, width, 12);
+  ctx.fillText("A/D: ROTATE | SPACE: HAUL | 1/2/3: LANE | P: PAUSE | R: RESTART", 180, 495);
 }
 
 function drawOverlay(title, subtitle) {
-  ctx.fillStyle = "rgba(0, 0, 0, 0.75)";
+  ctx.fillStyle = "rgba(0,0,0,0.78)";
   ctx.fillRect(0, 0, canvas.width, canvas.height);
 
   ctx.textAlign = "center";
   ctx.fillStyle = "#72f5ff";
-  ctx.font = "bold 38px Arial";
+  ctx.font = "bold 36px Arial";
   ctx.fillText(title, centerX, centerY - 15);
 
   ctx.fillStyle = "#ffffff";
-  ctx.font = "18px Arial";
+  ctx.font = "17px Arial";
   ctx.fillText(subtitle, centerX, centerY + 25);
 
   ctx.textAlign = "left";
@@ -262,29 +255,22 @@ function drawGame() {
   drawRings();
   drawParticles();
   drawObstacles();
-  drawDocks();
   barges.forEach(drawBarge);
   drawCapstan();
   drawHUD();
-  drawTemperatureBar();
 
   if (!gameStarted) {
-    drawOverlay("ISOTOPE CAPSTAN", "Press START to begin the final challenge");
+    drawOverlay("ISOTOPE CAPSTAN", "Press START to begin");
   } else if (paused) {
     drawOverlay("PAUSED", "Press P to continue");
   } else if (levelComplete) {
-    drawOverlay("CYCLOTRON MASTERED!", "All barges successfully hauled!");
+    const message = currentLevel === 5
+      ? "You mastered all five levels!"
+      : `Level ${currentLevel + 1} is now unlocked!`;
+    drawOverlay("LEVEL COMPLETE!", message);
   } else if (gameOver) {
-    drawOverlay("SYSTEM FAILURE", "Press R to restart this challenge");
+    drawOverlay("SYSTEM FAILURE", "Press R to retry this level");
   }
-}
-
-function clearObstacle(obstacle) {
-  if (!obstacle.active) return;
-
-  obstacle.active = false;
-  score += 50;
-  clearedObstacles++;
 }
 
 function updateGame() {
@@ -292,55 +278,41 @@ function updateGame() {
 
   frame++;
 
-  const extreme = temperature > 70 || temperature < 10;
-  const thermalFactor = extreme ? 0.25 : 0.8;
+  const config = levels[currentLevel - 1];
 
-  temperature += 0.08 * temperatureDirection;
+  temperature += 0.08 * (temperature > 80 ? -1 : temperature < 5 ? 1 : 1);
 
-  if (temperature >= 80) temperatureDirection = -1;
-  if (temperature <= 5) temperatureDirection = 1;
+  if (temperature > 80) temperature = 80;
+  if (temperature < 5) temperature = 5;
 
-  if (extreme) {
-    instability += 0.035;
+  if (temperature > 65 || temperature < 12) {
+    instability += 0.025 * currentLevel;
   } else {
-    instability = Math.max(0, instability - 0.015);
+    instability = Math.max(0, instability - 0.02);
   }
-
-  instability = Math.min(100, instability);
-
-  particles.forEach(particle => {
-    particle.angle += particle.speed;
-  });
 
   if (instability >= 100) {
     gameOver = true;
     return;
   }
 
-  if (keys["a"] || keys["arrowleft"]) {
-    rotation -= rotationSpeed * thermalFactor;
-  }
+  if (keys["a"] || keys["arrowleft"]) rotation -= config.speed;
+  if (keys["d"] || keys["arrowright"]) rotation += config.speed;
 
-  if (keys["d"] || keys["arrowright"]) {
-    rotation += rotationSpeed * thermalFactor;
-  }
+  particles.forEach(p => p.angle += p.speed);
 
-  if (disruptionTimer > 0) {
-    disruptionTimer--;
-  }
+  if (disruptionTimer > 0) disruptionTimer--;
 
   const barge = barges[activeLane];
   const bargeX = getBargeX(barge);
 
-  particles.forEach(particle => {
-    const px = centerX + Math.cos(particle.angle) * particle.radius;
-    const py = centerY + Math.sin(particle.angle) * particle.radius;
+  particles.forEach(p => {
+    const px = centerX + Math.cos(p.angle) * p.radius;
+    const py = centerY + Math.sin(p.angle) * p.radius;
 
-    const distance = Math.hypot(px - bargeX, py - barge.y);
-
-    if (distance < 22 && disruptionTimer <= 0) {
+    if (Math.hypot(px - bargeX, py - barge.y) < 20 && disruptionTimer <= 0) {
       disruptionTimer = 50;
-      instability = Math.min(100, instability + 5);
+      instability = Math.min(100, instability + 3);
       collisionWarning = "PARTICLE DISRUPTION!";
     }
   });
@@ -349,57 +321,63 @@ function updateGame() {
     collisionWarning = "";
   }
 
-  const alignmentTolerance = instability > 70 ? 0.08 : 0.18;
-  const aligned = Math.abs(Math.sin(rotation * 4)) < alignmentTolerance;
+  const aligned = Math.abs(Math.sin(rotation * 4)) < 0.2;
 
   if (keys[" "] && disruptionTimer <= 0) {
-    const obstacle = obstacles.find(item =>
-      item.active &&
-      item.lane === activeLane &&
-      Math.abs(item.x - bargeX) < 42
+    const obstacle = obstacles.find(o =>
+      o.active &&
+      o.lane === activeLane &&
+      Math.abs(o.x - bargeX) < 42
     );
 
     if (obstacle) {
       obstacle.health -= 1;
 
       if (obstacle.health <= 0) {
-        clearObstacle(obstacle);
+        obstacle.active = false;
+        clearedObstacles++;
+        score += 50;
+        collisionWarning = "OBSTACLE CLEARED!";
       } else {
-        collisionWarning = "OBSTACLE BLOCKING - KEEP HAULING!";
+        collisionWarning = "CLEAR THE OBSTACLE!";
       }
     } else if (aligned) {
-      const haulRate = extreme ? 0.015 : 0.045;
-
-      if (barge.progress < 100) {
-        barge.progress = Math.min(100, barge.progress + haulRate);
-        score += 1;
+      if (barge.progress < config.target) {
+        barge.progress = Math.min(config.target, barge.progress + config.speed);
+        score++;
         ratchetCount++;
       }
     } else {
-      collisionWarning = "ALIGN THE CAPSTAN BEFORE HAULING!";
+      collisionWarning = "ALIGN THE CAPSTAN!";
     }
   }
 
-  const allComplete = barges.every(item => item.progress >= 100);
-
-  if (allComplete) {
+  if (barges.every(b => b.progress >= config.target)) {
     levelComplete = true;
     score += 500;
+    unlockedLevel = Math.max(unlockedLevel, Math.min(5, currentLevel + 1));
+    localStorage.setItem("isotopeUnlockedLevel", unlockedLevel);
   }
-}
-
-function gameLoop() {
-  updateGame();
-  drawGame();
-  requestAnimationFrame(gameLoop);
 }
 
 function startGame() {
   gameStarted = true;
-  paused = false;
 
   const overlay = document.getElementById("startOverlay");
   if (overlay) overlay.style.display = "none";
+}
+
+function nextLevel() {
+  if (currentLevel < 5) {
+    currentLevel++;
+    createLevel();
+    gameStarted = true;
+  }
+}
+
+function restartLevel() {
+  createLevel();
+  gameStarted = true;
 }
 
 document.addEventListener("keydown", event => {
@@ -419,8 +397,12 @@ document.addEventListener("keydown", event => {
     paused = !paused;
   }
 
-  if (key === "r" && gameStarted && (gameOver || levelComplete)) {
-    location.reload();
+  if (key === "r" && gameStarted) {
+    restartLevel();
+  }
+
+  if (key === "n" && levelComplete && currentLevel < 5) {
+    nextLevel();
   }
 });
 
@@ -434,4 +416,9 @@ if (startButton) {
   startButton.addEventListener("click", startGame);
 }
 
-gameLoop();
+createLevel();
+requestAnimationFrame(function loop() {
+  updateGame();
+  drawGame();
+  requestAnimationFrame(loop);
+});
