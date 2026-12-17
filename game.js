@@ -11,7 +11,8 @@ let ratchetCount = 0;
 let chainAligned = false;
 let bargeProgress = 0;
 let score = 0;
-let collisionWarning = false;
+let gameStarted = false;
+let levelComplete = false;
 
 const keys = {};
 
@@ -46,11 +47,9 @@ function drawBackground() {
 
     for (let i = 0; i < 24; i++) {
         const angle = Math.PI * 2 / 24 * i;
-
         ctx.beginPath();
         ctx.moveTo(centerX + Math.cos(angle) * 190, centerY + Math.sin(angle) * 190);
         ctx.lineTo(centerX + Math.cos(angle) * 205, centerY + Math.sin(angle) * 205);
-
         ctx.strokeStyle = "#48d9e8";
         ctx.lineWidth = 3;
         ctx.stroke();
@@ -75,7 +74,6 @@ function drawChain() {
     ctx.beginPath();
     ctx.moveTo(centerX + 55, centerY);
     ctx.lineTo(barge.x, barge.y);
-
     ctx.strokeStyle = chainAligned ? "#58ff9a" : "#d69a42";
     ctx.lineWidth = 5;
     ctx.setLineDash([9, 5]);
@@ -98,7 +96,6 @@ function drawCapstan() {
 
     for (let i = 0; i < 8; i++) {
         const angle = Math.PI * 2 / 8 * i;
-
         ctx.beginPath();
         ctx.moveTo(Math.cos(angle) * 15, Math.sin(angle) * 15);
         ctx.lineTo(Math.cos(angle) * 55, Math.sin(angle) * 55);
@@ -128,48 +125,35 @@ function drawBarge() {
     ctx.fillText("BARGE", barge.x + 12, barge.y + 5);
 }
 
-function checkCollision() {
-    const bargeCenter = barge.x + barge.width / 2;
-    const distance = Math.hypot(bargeCenter - target.x, barge.y - target.y);
-
-    collisionWarning = distance < 35;
-
-    if (bargeProgress >= 100) {
-        bargeProgress = 100;
-    }
-}
-
-function drawInstructions() {
+function drawHUD() {
     ctx.font = "14px Arial";
     ctx.fillStyle = "#a3eaff";
-    ctx.fillText("A / LEFT ARROW : ROTATE LEFT", 20, 30);
-    ctx.fillText("D / RIGHT ARROW : ROTATE RIGHT", 20, 52);
+    ctx.fillText("LEVEL 1 - BASIC CALIBRATION", 20, 30);
+    ctx.fillText("A / D OR ARROWS: ROTATE", 20, 55);
+    ctx.fillText("SPACE: HAUL BARGE", 20, 80);
 
     ctx.fillStyle = "#ffcf54";
-    ctx.fillText("RATCHETS: " + ratchetCount, 20, 80);
+    ctx.fillText("RATCHETS: " + ratchetCount, 20, 110);
 
     ctx.fillStyle = chainAligned ? "#58ff9a" : "#ffbd59";
-    ctx.fillText(
-        chainAligned ? "CHAIN ALIGNED - HOLD SPACE" : "ALIGN THE CAPSTAN FIRST",
-        20, 110
-    );
+    ctx.fillText(chainAligned ? "CHAIN ALIGNED" : "ALIGN THE CAPSTAN", 20, 140);
 
     ctx.fillStyle = "#ffffff";
-    ctx.fillText("HAULING: " + Math.floor(bargeProgress) + "%", 20, 140);
+    ctx.fillText("PROGRESS: " + Math.floor(bargeProgress) + "%", 20, 170);
 
     ctx.fillStyle = "#164b61";
-    ctx.fillRect(20, 150, 200, 12);
+    ctx.fillRect(20, 180, 200, 12);
 
     ctx.fillStyle = "#58ff9a";
-    ctx.fillRect(20, 150, 200 * bargeProgress / 100, 12);
+    ctx.fillRect(20, 180, 200 * bargeProgress / 100, 12);
 
-    if (collisionWarning) {
-        ctx.fillStyle = "#58ff9a";
-        ctx.fillText("DOCK CONTACT DETECTED!", 20, 190);
-    }
+    ctx.fillStyle = "#ffffff";
+    ctx.fillText("SCORE: " + score, 20, 220);
 }
 
 function updateGame() {
+    if (levelComplete) return;
+
     if (keys["a"] || keys["arrowleft"]) {
         rotationSpeed = -0.045;
     } else if (keys["d"] || keys["arrowright"]) {
@@ -185,20 +169,36 @@ function updateGame() {
 
     if (chainAligned && keys[" "]) {
         const previousProgress = bargeProgress;
-
         bargeProgress = Math.min(100, bargeProgress + 0.08);
 
         if (bargeProgress > previousProgress) {
-            score += 1;
+            score++;
         }
 
         barge.x = centerX + 180 - bargeProgress * 1.2;
     }
 
-    checkCollision();
+    if (bargeProgress >= 100) {
+        levelComplete = true;
+    }
 
     document.getElementById("score").textContent = score;
     document.getElementById("progress").textContent = Math.floor(bargeProgress) + "%";
+}
+
+function drawCompletion() {
+    ctx.fillStyle = "rgba(0, 10, 20, 0.85)";
+    ctx.fillRect(250, 170, 400, 150);
+
+    ctx.textAlign = "center";
+    ctx.fillStyle = "#58ff9a";
+    ctx.font = "bold 25px Arial";
+    ctx.fillText("LEVEL 1 COMPLETE!", centerX, 225);
+
+    ctx.fillStyle = "#ffffff";
+    ctx.font = "16px Arial";
+    ctx.fillText("BARGE SUCCESSFULLY HAULED", centerX, 260);
+    ctx.textAlign = "left";
 }
 
 function drawEnvironment() {
@@ -208,7 +208,11 @@ function drawEnvironment() {
     drawChain();
     drawCapstan();
     drawBarge();
-    drawInstructions();
+    drawHUD();
+
+    if (levelComplete) {
+        drawCompletion();
+    }
 }
 
 function gameLoop() {
@@ -241,9 +245,9 @@ document.addEventListener("keyup", (event) => {
 drawEnvironment();
 
 document.getElementById("startButton").addEventListener("click", () => {
-    document.getElementById("startOverlay").style.display = "none";
-
-    if (!animationId) {
+    if (!gameStarted) {
+        gameStarted = true;
+        document.getElementById("startOverlay").style.display = "none";
         gameLoop();
     }
 });
