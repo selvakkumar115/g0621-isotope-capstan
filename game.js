@@ -10,6 +10,8 @@ let rotationSpeed = 0;
 let ratchetCount = 0;
 let chainAligned = false;
 let bargeProgress = 0;
+let score = 0;
+let collisionWarning = false;
 
 const keys = {};
 
@@ -18,6 +20,12 @@ const barge = {
     y: centerY,
     width: 75,
     height: 40
+};
+
+const target = {
+    x: centerX - 110,
+    y: centerY,
+    radius: 30
 };
 
 function drawBackground() {
@@ -38,22 +46,32 @@ function drawBackground() {
 
     for (let i = 0; i < 24; i++) {
         const angle = Math.PI * 2 / 24 * i;
+
         ctx.beginPath();
         ctx.moveTo(centerX + Math.cos(angle) * 190, centerY + Math.sin(angle) * 190);
         ctx.lineTo(centerX + Math.cos(angle) * 205, centerY + Math.sin(angle) * 205);
+
         ctx.strokeStyle = "#48d9e8";
         ctx.lineWidth = 3;
         ctx.stroke();
     }
 }
 
+function drawTarget() {
+    ctx.beginPath();
+    ctx.arc(target.x, target.y, target.radius, 0, Math.PI * 2);
+    ctx.fillStyle = "#173c46";
+    ctx.fill();
+    ctx.strokeStyle = "#58ff9a";
+    ctx.lineWidth = 4;
+    ctx.stroke();
+
+    ctx.fillStyle = "#b4ffcf";
+    ctx.font = "12px Arial";
+    ctx.fillText("DOCK", target.x - 15, target.y + 4);
+}
+
 function drawChain() {
-    const anchorX = centerX + 160;
-    const anchorY = centerY;
-
-    const difference = Math.atan2(Math.sin(rotation), Math.cos(rotation));
-    chainAligned = Math.abs(difference) < 0.25;
-
     ctx.beginPath();
     ctx.moveTo(centerX + 55, centerY);
     ctx.lineTo(barge.x, barge.y);
@@ -63,11 +81,6 @@ function drawChain() {
     ctx.setLineDash([9, 5]);
     ctx.stroke();
     ctx.setLineDash([]);
-
-    ctx.fillStyle = "#58ff9a";
-    ctx.beginPath();
-    ctx.arc(anchorX, anchorY, 8, 0, Math.PI * 2);
-    ctx.fill();
 }
 
 function drawCapstan() {
@@ -85,6 +98,7 @@ function drawCapstan() {
 
     for (let i = 0; i < 8; i++) {
         const angle = Math.PI * 2 / 8 * i;
+
         ctx.beginPath();
         ctx.moveTo(Math.cos(angle) * 15, Math.sin(angle) * 15);
         ctx.lineTo(Math.cos(angle) * 55, Math.sin(angle) * 55);
@@ -114,6 +128,17 @@ function drawBarge() {
     ctx.fillText("BARGE", barge.x + 12, barge.y + 5);
 }
 
+function checkCollision() {
+    const bargeCenter = barge.x + barge.width / 2;
+    const distance = Math.hypot(bargeCenter - target.x, barge.y - target.y);
+
+    collisionWarning = distance < 35;
+
+    if (bargeProgress >= 100) {
+        bargeProgress = 100;
+    }
+}
+
 function drawInstructions() {
     ctx.font = "14px Arial";
     ctx.fillStyle = "#a3eaff";
@@ -125,7 +150,7 @@ function drawInstructions() {
 
     ctx.fillStyle = chainAligned ? "#58ff9a" : "#ffbd59";
     ctx.fillText(
-        chainAligned ? "CHAIN ALIGNED - HOLD SPACE TO HAUL" : "ALIGN THE CAPSTAN FIRST",
+        chainAligned ? "CHAIN ALIGNED - HOLD SPACE" : "ALIGN THE CAPSTAN FIRST",
         20, 110
     );
 
@@ -137,6 +162,11 @@ function drawInstructions() {
 
     ctx.fillStyle = "#58ff9a";
     ctx.fillRect(20, 150, 200 * bargeProgress / 100, 12);
+
+    if (collisionWarning) {
+        ctx.fillStyle = "#58ff9a";
+        ctx.fillText("DOCK CONTACT DETECTED!", 20, 190);
+    }
 }
 
 function updateGame() {
@@ -150,20 +180,31 @@ function updateGame() {
 
     rotation += rotationSpeed;
 
+    const difference = Math.atan2(Math.sin(rotation), Math.cos(rotation));
+    chainAligned = Math.abs(difference) < 0.25;
+
     if (chainAligned && keys[" "]) {
+        const previousProgress = bargeProgress;
+
         bargeProgress = Math.min(100, bargeProgress + 0.08);
+
+        if (bargeProgress > previousProgress) {
+            score += 1;
+        }
+
         barge.x = centerX + 180 - bargeProgress * 1.2;
     }
 
-    const progressElement = document.getElementById("progress");
-    if (progressElement) {
-        progressElement.textContent = Math.floor(bargeProgress) + "%";
-    }
+    checkCollision();
+
+    document.getElementById("score").textContent = score;
+    document.getElementById("progress").textContent = Math.floor(bargeProgress) + "%";
 }
 
 function drawEnvironment() {
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     drawBackground();
+    drawTarget();
     drawChain();
     drawCapstan();
     drawBarge();
