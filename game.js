@@ -1,18 +1,20 @@
+
 const canvas = document.getElementById("gameCanvas");
 const ctx = canvas.getContext("2d");
 
 const centerX = canvas.width / 2;
 const centerY = canvas.height / 2;
 
-let animationId;
 let rotation = 0;
 let rotationSpeed = 0;
 let ratchetCount = 0;
 let score = 0;
 let gameStarted = false;
 let levelComplete = false;
-let currentLevel = 2;
 let activeLane = 1;
+let temperature = 25;
+let temperatureDirection = 1;
+let thermalTimer = 0;
 
 const keys = {};
 
@@ -36,15 +38,6 @@ function drawBackground() {
     ctx.strokeStyle = "#167c91";
     ctx.lineWidth = 4;
     ctx.stroke();
-
-    ctx.beginPath();
-    ctx.moveTo(100, centerY);
-    ctx.lineTo(800, centerY);
-    ctx.strokeStyle = "#23647b";
-    ctx.lineWidth = 2;
-    ctx.setLineDash([10, 8]);
-    ctx.stroke();
-    ctx.setLineDash([]);
 
     for (let i = 0; i < 24; i++) {
         const angle = Math.PI * 2 / 24 * i;
@@ -84,7 +77,6 @@ function drawCapstan() {
     ctx.arc(0, 0, 18, 0, Math.PI * 2);
     ctx.fillStyle = "#f5b942";
     ctx.fill();
-
     ctx.restore();
 }
 
@@ -103,7 +95,7 @@ function drawBarge(barge, index) {
     ctx.beginPath();
     ctx.moveTo(centerX + 55, centerY);
     ctx.lineTo(barge.x, barge.y);
-    ctx.strokeStyle = activeLane === index + 1 ? "#58ff9a" : "#d69a42";
+    ctx.strokeStyle = "#58ff9a";
     ctx.lineWidth = 4;
     ctx.setLineDash([8, 5]);
     ctx.stroke();
@@ -124,10 +116,30 @@ function drawTargets() {
     });
 }
 
+function drawTemperature() {
+    const barX = canvas.width - 220;
+    const barY = 35;
+    const barWidth = 180;
+
+    ctx.fillStyle = "#ffffff";
+    ctx.font = "14px Arial";
+    ctx.fillText("THERMAL CONTROL", barX, barY - 10);
+
+    ctx.fillStyle = "#163849";
+    ctx.fillRect(barX, barY, barWidth, 12);
+
+    const ratio = (temperature - 10) / 60;
+    ctx.fillStyle = temperature > 50 ? "#ff654f" : temperature < 20 ? "#55cfff" : "#58ff9a";
+    ctx.fillRect(barX, barY, barWidth * ratio, 12);
+
+    ctx.fillStyle = "#ffffff";
+    ctx.fillText("TEMPERATURE: " + Math.round(temperature) + "°C", barX, barY + 35);
+}
+
 function drawHUD() {
     ctx.font = "14px Arial";
     ctx.fillStyle = "#a3eaff";
-    ctx.fillText("LEVEL 2 - SPLIT-LANE HAUL", 20, 30);
+    ctx.fillText("LEVEL 2 - THERMAL SYSTEM", 20, 30);
     ctx.fillText("A/D: ROTATE | SPACE: HAUL", 20, 55);
     ctx.fillText("1 / 2: SELECT LANE", 20, 80);
 
@@ -153,10 +165,27 @@ function drawHUD() {
 function updateGame() {
     if (levelComplete) return;
 
+    // Cycle temperature between 10°C and 70°C.
+    thermalTimer++;
+    temperature += temperatureDirection * 0.035;
+
+    if (temperature >= 70) {
+        temperature = 70;
+        temperatureDirection = -1;
+    }
+
+    if (temperature <= 10) {
+        temperature = 10;
+        temperatureDirection = 1;
+    }
+
+    // Extreme temperatures make capstan rotation slower.
+    const thermalFactor = temperature > 50 || temperature < 20 ? 0.55 : 1;
+
     if (keys["a"] || keys["arrowleft"]) {
-        rotationSpeed = -0.045;
+        rotationSpeed = -0.045 * thermalFactor;
     } else if (keys["d"] || keys["arrowright"]) {
-        rotationSpeed = 0.045;
+        rotationSpeed = 0.045 * thermalFactor;
     } else {
         rotationSpeed *= 0.85;
     }
@@ -170,7 +199,8 @@ function updateGame() {
         const barge = barges[activeLane - 1];
 
         if (barge.progress < 100) {
-            barge.progress = Math.min(100, barge.progress + 0.07);
+            const haulRate = temperature > 50 || temperature < 20 ? 0.035 : 0.07;
+            barge.progress = Math.min(100, barge.progress + haulRate);
             barge.x = centerX + 180 - barge.progress * 1.2;
             score++;
         }
@@ -183,6 +213,9 @@ function updateGame() {
     document.getElementById("score").textContent = score;
     document.getElementById("progress").textContent =
         Math.floor(barges.reduce((sum, barge) => sum + barge.progress, 0) / 2) + "%";
+
+    document.getElementById("temperature").textContent =
+        Math.round(temperature) + "°C";
 }
 
 function drawCompletion() {
@@ -207,6 +240,7 @@ function drawEnvironment() {
     drawCapstan();
 
     barges.forEach(drawBarge);
+    drawTemperature();
     drawHUD();
 
     if (levelComplete) drawCompletion();
@@ -215,7 +249,7 @@ function drawEnvironment() {
 function gameLoop() {
     updateGame();
     drawEnvironment();
-    animationId = requestAnimationFrame(gameLoop);
+    requestAnimationFrame(gameLoop);
 }
 
 document.addEventListener("keydown", event => {
