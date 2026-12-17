@@ -8,26 +8,18 @@ let animationId;
 let rotation = 0;
 let rotationSpeed = 0;
 let ratchetCount = 0;
-let chainAligned = false;
-let bargeProgress = 0;
 let score = 0;
 let gameStarted = false;
 let levelComplete = false;
+let currentLevel = 2;
+let activeLane = 1;
 
 const keys = {};
 
-const barge = {
-    x: centerX + 180,
-    y: centerY,
-    width: 75,
-    height: 40
-};
-
-const target = {
-    x: centerX - 110,
-    y: centerY,
-    radius: 30
-};
+const barges = [
+    { x: centerX + 180, y: centerY - 100, progress: 0, width: 65 },
+    { x: centerX + 180, y: centerY + 100, progress: 0, width: 65 }
+];
 
 function drawBackground() {
     ctx.fillStyle = "#07131d";
@@ -45,6 +37,15 @@ function drawBackground() {
     ctx.lineWidth = 4;
     ctx.stroke();
 
+    ctx.beginPath();
+    ctx.moveTo(100, centerY);
+    ctx.lineTo(800, centerY);
+    ctx.strokeStyle = "#23647b";
+    ctx.lineWidth = 2;
+    ctx.setLineDash([10, 8]);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
     for (let i = 0; i < 24; i++) {
         const angle = Math.PI * 2 / 24 * i;
         ctx.beginPath();
@@ -54,31 +55,6 @@ function drawBackground() {
         ctx.lineWidth = 3;
         ctx.stroke();
     }
-}
-
-function drawTarget() {
-    ctx.beginPath();
-    ctx.arc(target.x, target.y, target.radius, 0, Math.PI * 2);
-    ctx.fillStyle = "#173c46";
-    ctx.fill();
-    ctx.strokeStyle = "#58ff9a";
-    ctx.lineWidth = 4;
-    ctx.stroke();
-
-    ctx.fillStyle = "#b4ffcf";
-    ctx.font = "12px Arial";
-    ctx.fillText("DOCK", target.x - 15, target.y + 4);
-}
-
-function drawChain() {
-    ctx.beginPath();
-    ctx.moveTo(centerX + 55, centerY);
-    ctx.lineTo(barge.x, barge.y);
-    ctx.strokeStyle = chainAligned ? "#58ff9a" : "#d69a42";
-    ctx.lineWidth = 5;
-    ctx.setLineDash([9, 5]);
-    ctx.stroke();
-    ctx.setLineDash([]);
 }
 
 function drawCapstan() {
@@ -112,43 +88,66 @@ function drawCapstan() {
     ctx.restore();
 }
 
-function drawBarge() {
-    ctx.fillStyle = "#d48a35";
-    ctx.fillRect(barge.x, barge.y - 20, barge.width, barge.height);
+function drawBarge(barge, index) {
+    ctx.fillStyle = index === 0 ? "#d48a35" : "#9d6bd6";
+    ctx.fillRect(barge.x, barge.y - 18, barge.width, 36);
 
     ctx.strokeStyle = "#ffe0a0";
-    ctx.lineWidth = 3;
-    ctx.strokeRect(barge.x, barge.y - 20, barge.width, barge.height);
+    ctx.lineWidth = 2;
+    ctx.strokeRect(barge.x, barge.y - 18, barge.width, 36);
 
-    ctx.fillStyle = "#fff0cf";
-    ctx.font = "12px Arial";
-    ctx.fillText("BARGE", barge.x + 12, barge.y + 5);
+    ctx.fillStyle = "#fff";
+    ctx.font = "11px Arial";
+    ctx.fillText("BARGE " + (index + 1), barge.x + 4, barge.y + 4);
+
+    ctx.beginPath();
+    ctx.moveTo(centerX + 55, centerY);
+    ctx.lineTo(barge.x, barge.y);
+    ctx.strokeStyle = activeLane === index + 1 ? "#58ff9a" : "#d69a42";
+    ctx.lineWidth = 4;
+    ctx.setLineDash([8, 5]);
+    ctx.stroke();
+    ctx.setLineDash([]);
+}
+
+function drawTargets() {
+    barges.forEach((barge, index) => {
+        ctx.beginPath();
+        ctx.arc(centerX - 110, barge.y, 25, 0, Math.PI * 2);
+        ctx.strokeStyle = "#58ff9a";
+        ctx.lineWidth = 3;
+        ctx.stroke();
+
+        ctx.fillStyle = "#b4ffcf";
+        ctx.font = "11px Arial";
+        ctx.fillText("DOCK " + (index + 1), centerX - 130, barge.y + 4);
+    });
 }
 
 function drawHUD() {
     ctx.font = "14px Arial";
     ctx.fillStyle = "#a3eaff";
-    ctx.fillText("LEVEL 1 - BASIC CALIBRATION", 20, 30);
-    ctx.fillText("A / D OR ARROWS: ROTATE", 20, 55);
-    ctx.fillText("SPACE: HAUL BARGE", 20, 80);
+    ctx.fillText("LEVEL 2 - SPLIT-LANE HAUL", 20, 30);
+    ctx.fillText("A/D: ROTATE | SPACE: HAUL", 20, 55);
+    ctx.fillText("1 / 2: SELECT LANE", 20, 80);
 
     ctx.fillStyle = "#ffcf54";
-    ctx.fillText("RATCHETS: " + ratchetCount, 20, 110);
+    ctx.fillText("ACTIVE LANE: " + activeLane, 20, 110);
+    ctx.fillText("RATCHETS: " + ratchetCount, 20, 135);
 
-    ctx.fillStyle = chainAligned ? "#58ff9a" : "#ffbd59";
-    ctx.fillText(chainAligned ? "CHAIN ALIGNED" : "ALIGN THE CAPSTAN", 20, 140);
+    barges.forEach((barge, index) => {
+        ctx.fillStyle = "#ffffff";
+        ctx.fillText("BARGE " + (index + 1) + ": " + Math.floor(barge.progress) + "%", 20, 180 + index * 35);
+
+        ctx.fillStyle = "#164b61";
+        ctx.fillRect(20, 190 + index * 35, 180, 10);
+
+        ctx.fillStyle = index === 0 ? "#58ff9a" : "#c58bff";
+        ctx.fillRect(20, 190 + index * 35, 180 * barge.progress / 100, 10);
+    });
 
     ctx.fillStyle = "#ffffff";
-    ctx.fillText("PROGRESS: " + Math.floor(bargeProgress) + "%", 20, 170);
-
-    ctx.fillStyle = "#164b61";
-    ctx.fillRect(20, 180, 200, 12);
-
-    ctx.fillStyle = "#58ff9a";
-    ctx.fillRect(20, 180, 200 * bargeProgress / 100, 12);
-
-    ctx.fillStyle = "#ffffff";
-    ctx.fillText("SCORE: " + score, 20, 220);
+    ctx.fillText("SCORE: " + score, 20, 275);
 }
 
 function updateGame() {
@@ -165,54 +164,52 @@ function updateGame() {
     rotation += rotationSpeed;
 
     const difference = Math.atan2(Math.sin(rotation), Math.cos(rotation));
-    chainAligned = Math.abs(difference) < 0.25;
+    const aligned = Math.abs(difference) < 0.25;
 
-    if (chainAligned && keys[" "]) {
-        const previousProgress = bargeProgress;
-        bargeProgress = Math.min(100, bargeProgress + 0.08);
+    if (aligned && keys[" "] && activeLane >= 1) {
+        const barge = barges[activeLane - 1];
 
-        if (bargeProgress > previousProgress) {
+        if (barge.progress < 100) {
+            barge.progress = Math.min(100, barge.progress + 0.07);
+            barge.x = centerX + 180 - barge.progress * 1.2;
             score++;
         }
-
-        barge.x = centerX + 180 - bargeProgress * 1.2;
     }
 
-    if (bargeProgress >= 100) {
+    if (barges.every(barge => barge.progress >= 100)) {
         levelComplete = true;
     }
 
     document.getElementById("score").textContent = score;
-    document.getElementById("progress").textContent = Math.floor(bargeProgress) + "%";
+    document.getElementById("progress").textContent =
+        Math.floor(barges.reduce((sum, barge) => sum + barge.progress, 0) / 2) + "%";
 }
 
 function drawCompletion() {
-    ctx.fillStyle = "rgba(0, 10, 20, 0.85)";
-    ctx.fillRect(250, 170, 400, 150);
+    ctx.fillStyle = "rgba(0, 10, 20, 0.88)";
+    ctx.fillRect(230, 170, 440, 150);
 
     ctx.textAlign = "center";
     ctx.fillStyle = "#58ff9a";
     ctx.font = "bold 25px Arial";
-    ctx.fillText("LEVEL 1 COMPLETE!", centerX, 225);
+    ctx.fillText("LEVEL 2 COMPLETE!", centerX, 225);
 
     ctx.fillStyle = "#ffffff";
-    ctx.font = "16px Arial";
-    ctx.fillText("BARGE SUCCESSFULLY HAULED", centerX, 260);
+    ctx.font = "15px Arial";
+    ctx.fillText("BOTH BARGES SUCCESSFULLY HAULED", centerX, 260);
     ctx.textAlign = "left";
 }
 
 function drawEnvironment() {
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     drawBackground();
-    drawTarget();
-    drawChain();
+    drawTargets();
     drawCapstan();
-    drawBarge();
+
+    barges.forEach(drawBarge);
     drawHUD();
 
-    if (levelComplete) {
-        drawCompletion();
-    }
+    if (levelComplete) drawCompletion();
 }
 
 function gameLoop() {
@@ -221,7 +218,7 @@ function gameLoop() {
     animationId = requestAnimationFrame(gameLoop);
 }
 
-document.addEventListener("keydown", (event) => {
+document.addEventListener("keydown", event => {
     const key = event.key.toLowerCase();
 
     if (["arrowleft", "arrowright", " "].includes(key)) {
@@ -230,13 +227,17 @@ document.addEventListener("keydown", (event) => {
 
     keys[key] = true;
 
+    if (key === "1" || key === "2") {
+        activeLane = Number(key);
+    }
+
     if (["a", "d", "arrowleft", "arrowright"].includes(key) && !keys[key + "_pressed"]) {
         ratchetCount++;
         keys[key + "_pressed"] = true;
     }
 });
 
-document.addEventListener("keyup", (event) => {
+document.addEventListener("keyup", event => {
     const key = event.key.toLowerCase();
     keys[key] = false;
     keys[key + "_pressed"] = false;
