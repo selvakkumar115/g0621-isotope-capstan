@@ -18,10 +18,18 @@ let temperatureDirection = 1;
 let instability = 0;
 let disruptionTimer = 0;
 let frame = 0;
+let collisionWarning = "";
 
 const barges = [
-    { x: centerX + 180, y: centerY - 100, progress: 0, width: 65 },
-    { x: centerX + 180, y: centerY + 100, progress: 0, width: 65 }
+    { x: centerX + 180, y: centerY - 100, progress: 0, width: 65, blocked: false },
+    { x: centerX + 180, y: centerY + 100, progress: 0, width: 65, blocked: false }
+];
+
+const obstacles = [
+    { x: centerX + 65, y: centerY - 100, radius: 19 },
+    { x: centerX - 5, y: centerY - 100, radius: 16 },
+    { x: centerX + 65, y: centerY + 100, radius: 19 },
+    { x: centerX - 5, y: centerY + 100, radius: 16 }
 ];
 
 const particles = [];
@@ -76,11 +84,27 @@ function drawParticles() {
         ctx.arc(x, y, particle.size, 0, Math.PI * 2);
         ctx.fillStyle = "#ff765c";
         ctx.fill();
+    });
+}
+
+function drawObstacles() {
+    obstacles.forEach(obstacle => {
+        ctx.beginPath();
+        ctx.arc(obstacle.x, obstacle.y, obstacle.radius, 0, Math.PI * 2);
+        ctx.fillStyle = "#e84f43";
+        ctx.fill();
+        ctx.strokeStyle = "#ffc0a5";
+        ctx.lineWidth = 3;
+        ctx.stroke();
 
         ctx.beginPath();
-        ctx.arc(x - 10, y - 10, 2, 0, Math.PI * 2);
-        ctx.fillStyle = "#ffd4a3";
-        ctx.fill();
+        ctx.moveTo(obstacle.x - 8, obstacle.y);
+        ctx.lineTo(obstacle.x + 8, obstacle.y);
+        ctx.moveTo(obstacle.x, obstacle.y - 8);
+        ctx.lineTo(obstacle.x, obstacle.y + 8);
+        ctx.strokeStyle = "#ffffff";
+        ctx.lineWidth = 2;
+        ctx.stroke();
     });
 }
 
@@ -111,12 +135,11 @@ function drawCapstan() {
     ctx.arc(0, 0, 18, 0, Math.PI * 2);
     ctx.fillStyle = "#f5b942";
     ctx.fill();
-
     ctx.restore();
 }
 
 function drawBarge(barge, index) {
-    ctx.fillStyle = index === 0 ? "#d48a35" : "#9d6bd6";
+    ctx.fillStyle = barge.blocked ? "#ff4c42" : index === 0 ? "#d48a35" : "#9d6bd6";
     ctx.fillRect(barge.x, barge.y - 18, barge.width, 36);
 
     ctx.strokeStyle = "#ffe0a0";
@@ -183,30 +206,36 @@ function drawHUD() {
 
     ctx.fillStyle = "#173849";
     ctx.fillRect(barX, 42, 180, 12);
-
     ctx.fillStyle = temperature > 55 ? "#ff553f" : temperature < 15 ? "#54cfff" : "#58ff9a";
     ctx.fillRect(barX, 42, 180 * (temperature - 5) / 70, 12);
 
     ctx.fillStyle = "#ff9677";
     ctx.fillText("INSTABILITY: " + Math.floor(instability) + "%", barX, 85);
-
     ctx.fillStyle = "#4b2222";
     ctx.fillRect(barX, 97, 180, 10);
-
     ctx.fillStyle = "#ff654f";
     ctx.fillRect(barX, 97, 180 * instability / 100, 10);
 
-    if (disruptionTimer > 0) {
+    if (disruptionTimer > 0 || collisionWarning) {
         ctx.fillStyle = "#ff654f";
         ctx.font = "bold 17px Arial";
-        ctx.fillText("PARTICLE DISRUPTION!", centerX - 100, 465);
+        ctx.fillText(collisionWarning || "PARTICLE DISRUPTION!", centerX - 120, 465);
     }
+}
+
+function checkObstacleCollision(barge) {
+    return obstacles.some(obstacle => {
+        const nearestX = Math.max(barge.x, Math.min(obstacle.x, barge.x + barge.width));
+        const nearestY = Math.max(barge.y - 18, Math.min(obstacle.y, barge.y + 18));
+        return Math.hypot(obstacle.x - nearestX, obstacle.y - nearestY) < obstacle.radius;
+    });
 }
 
 function updateGame() {
     if (levelComplete) return;
 
     frame++;
+    collisionWarning = "";
 
     temperature += temperatureDirection * 0.09;
 
@@ -235,16 +264,13 @@ function updateGame() {
         const py = centerY + Math.sin(particle.angle) * particle.radius;
 
         const barge = barges[activeLane - 1];
-        const distance = Math.hypot(px - barge.x, py - barge.y);
 
-        if (distance < 24 && frame % 30 === 0) {
+        if (Math.hypot(px - barge.x, py - barge.y) < 24 && frame % 30 === 0) {
             disruptionTimer = 90;
         }
     });
 
-    if (disruptionTimer > 0) {
-        disruptionTimer--;
-    }
+    if (disruptionTimer > 0) disruptionTimer--;
 
     const thermalFactor = extreme ? 0.35 : 1;
     const alignmentTolerance = instability > 70 ? 0.12 : 0.25;
@@ -262,24 +288,40 @@ function updateGame() {
     const difference = Math.atan2(Math.sin(rotation), Math.cos(rotation));
     const aligned = Math.abs(difference) < alignmentTolerance;
 
-    if (aligned && keys[" "] && disruptionTimer === 0) {
-        const barge = barges[activeLane - 1];
+    const barge = barges[activeLane - 1];
+    barge.blocked = checkObstacleCollision(barge);
 
+    if (barge.blocked) {
+        collisionWarning = "CORRIDOR BLOCKED - CHANGE HAUL TIMING";
+    }
+
+    if (aligned && keys[" "] && disruptionTimer === 0 && !barge.blocked) {
         if (barge.progress < 100) {
             const haulRate = extreme ? 0.025 : 0.07;
-            barge.progress = Math.min(100, barge.progress + haulRate);
-            barge.x = centerX + 180 - barge.progress * 1.2;
-            score++;
+            const nextProgress = Math.min(100, barge.progress + haulRate);
+            const nextX = centerX + 180 - nextProgress * 1.2;
+
+            const oldX = barge.x;
+            barge.x = nextX;
+
+            if (checkObstacleCollision(barge)) {
+                barge.x = oldX;
+                barge.blocked = true;
+                collisionWarning = "OBSTACLE AHEAD!";
+            } else {
+                barge.progress = nextProgress;
+                score++;
+            }
         }
     }
 
-    if (barges.every(barge => barge.progress >= 100)) {
+    if (barges.every(item => item.progress >= 100)) {
         levelComplete = true;
     }
 
     document.getElementById("score").textContent = score;
     document.getElementById("progress").textContent =
-        Math.floor(barges.reduce((sum, barge) => sum + barge.progress, 0) / 2) + "%";
+        Math.floor(barges.reduce((sum, item) => sum + item.progress, 0) / 2) + "%";
     document.getElementById("temperature").textContent =
         Math.round(temperature) + "°C";
 }
@@ -295,7 +337,7 @@ function drawCompletion() {
 
     ctx.fillStyle = "#ffffff";
     ctx.font = "15px Arial";
-    ctx.fillText("PARTICLE CORRIDOR CLEARED", centerX, 260);
+    ctx.fillText("DECAY CORRIDOR CLEARED", centerX, 260);
     ctx.textAlign = "left";
 }
 
@@ -303,6 +345,7 @@ function drawEnvironment() {
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     drawBackground();
     drawParticles();
+    drawObstacles();
     drawTargets();
     drawCapstan();
     barges.forEach(drawBarge);
