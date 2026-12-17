@@ -9,8 +9,16 @@ let rotation = 0;
 let rotationSpeed = 0;
 let ratchetCount = 0;
 let chainAligned = false;
+let bargeProgress = 0;
 
 const keys = {};
+
+const barge = {
+    x: centerX + 180,
+    y: centerY,
+    width: 75,
+    height: 40
+};
 
 function drawBackground() {
     ctx.fillStyle = "#07131d";
@@ -29,7 +37,7 @@ function drawBackground() {
     ctx.stroke();
 
     for (let i = 0; i < 24; i++) {
-        const angle = (Math.PI * 2 / 24) * i;
+        const angle = Math.PI * 2 / 24 * i;
         ctx.beginPath();
         ctx.moveTo(centerX + Math.cos(angle) * 190, centerY + Math.sin(angle) * 190);
         ctx.lineTo(centerX + Math.cos(angle) * 205, centerY + Math.sin(angle) * 205);
@@ -43,12 +51,12 @@ function drawChain() {
     const anchorX = centerX + 160;
     const anchorY = centerY;
 
-    const angleDifference = Math.atan2(Math.sin(rotation), Math.cos(rotation));
-    chainAligned = Math.abs(angleDifference) < 0.25;
+    const difference = Math.atan2(Math.sin(rotation), Math.cos(rotation));
+    chainAligned = Math.abs(difference) < 0.25;
 
     ctx.beginPath();
     ctx.moveTo(centerX + 55, centerY);
-    ctx.lineTo(anchorX, anchorY);
+    ctx.lineTo(barge.x, barge.y);
 
     ctx.strokeStyle = chainAligned ? "#58ff9a" : "#d69a42";
     ctx.lineWidth = 5;
@@ -56,13 +64,10 @@ function drawChain() {
     ctx.stroke();
     ctx.setLineDash([]);
 
-    ctx.fillStyle = chainAligned ? "#58ff9a" : "#d69a42";
+    ctx.fillStyle = "#58ff9a";
     ctx.beginPath();
-    ctx.arc(anchorX, anchorY, 9, 0, Math.PI * 2);
+    ctx.arc(anchorX, anchorY, 8, 0, Math.PI * 2);
     ctx.fill();
-
-    ctx.font = "13px Arial";
-    ctx.fillText("ANCHOR", anchorX - 27, anchorY - 18);
 }
 
 function drawCapstan() {
@@ -98,30 +103,40 @@ function drawCapstan() {
 
 function drawBarge() {
     ctx.fillStyle = "#d48a35";
-    ctx.fillRect(centerX + 125, centerY - 20, 75, 40);
+    ctx.fillRect(barge.x, barge.y - 20, barge.width, barge.height);
 
     ctx.strokeStyle = "#ffe0a0";
     ctx.lineWidth = 3;
-    ctx.strokeRect(centerX + 125, centerY - 20, 75, 40);
+    ctx.strokeRect(barge.x, barge.y - 20, barge.width, barge.height);
 
     ctx.fillStyle = "#fff0cf";
     ctx.font = "12px Arial";
-    ctx.fillText("BARGE", centerX + 137, centerY + 5);
+    ctx.fillText("BARGE", barge.x + 12, barge.y + 5);
 }
 
 function drawInstructions() {
-    ctx.fillStyle = "#a3eaff";
     ctx.font = "14px Arial";
+    ctx.fillStyle = "#a3eaff";
     ctx.fillText("A / LEFT ARROW : ROTATE LEFT", 20, 30);
     ctx.fillText("D / RIGHT ARROW : ROTATE RIGHT", 20, 52);
+
     ctx.fillStyle = "#ffcf54";
     ctx.fillText("RATCHETS: " + ratchetCount, 20, 80);
 
     ctx.fillStyle = chainAligned ? "#58ff9a" : "#ffbd59";
     ctx.fillText(
-        chainAligned ? "CHAIN ALIGNED - READY TO HAUL" : "ALIGN THE CHAIN WITH THE ANCHOR",
+        chainAligned ? "CHAIN ALIGNED - HOLD SPACE TO HAUL" : "ALIGN THE CAPSTAN FIRST",
         20, 110
     );
+
+    ctx.fillStyle = "#ffffff";
+    ctx.fillText("HAULING: " + Math.floor(bargeProgress) + "%", 20, 140);
+
+    ctx.fillStyle = "#164b61";
+    ctx.fillRect(20, 150, 200, 12);
+
+    ctx.fillStyle = "#58ff9a";
+    ctx.fillRect(20, 150, 200 * bargeProgress / 100, 12);
 }
 
 function updateGame() {
@@ -134,6 +149,16 @@ function updateGame() {
     }
 
     rotation += rotationSpeed;
+
+    if (chainAligned && keys[" "]) {
+        bargeProgress = Math.min(100, bargeProgress + 0.08);
+        barge.x = centerX + 180 - bargeProgress * 1.2;
+    }
+
+    const progressElement = document.getElementById("progress");
+    if (progressElement) {
+        progressElement.textContent = Math.floor(bargeProgress) + "%";
+    }
 }
 
 function drawEnvironment() {
