@@ -8,6 +8,7 @@ let animationId;
 let rotation = 0;
 let rotationSpeed = 0;
 let ratchetCount = 0;
+let chainAligned = false;
 
 const keys = {};
 
@@ -29,18 +30,39 @@ function drawBackground() {
 
     for (let i = 0; i < 24; i++) {
         const angle = (Math.PI * 2 / 24) * i;
-        const x1 = centerX + Math.cos(angle) * 190;
-        const y1 = centerY + Math.sin(angle) * 190;
-        const x2 = centerX + Math.cos(angle) * 205;
-        const y2 = centerY + Math.sin(angle) * 205;
-
         ctx.beginPath();
-        ctx.moveTo(x1, y1);
-        ctx.lineTo(x2, y2);
+        ctx.moveTo(centerX + Math.cos(angle) * 190, centerY + Math.sin(angle) * 190);
+        ctx.lineTo(centerX + Math.cos(angle) * 205, centerY + Math.sin(angle) * 205);
         ctx.strokeStyle = "#48d9e8";
         ctx.lineWidth = 3;
         ctx.stroke();
     }
+}
+
+function drawChain() {
+    const anchorX = centerX + 160;
+    const anchorY = centerY;
+
+    const angleDifference = Math.atan2(Math.sin(rotation), Math.cos(rotation));
+    chainAligned = Math.abs(angleDifference) < 0.25;
+
+    ctx.beginPath();
+    ctx.moveTo(centerX + 55, centerY);
+    ctx.lineTo(anchorX, anchorY);
+
+    ctx.strokeStyle = chainAligned ? "#58ff9a" : "#d69a42";
+    ctx.lineWidth = 5;
+    ctx.setLineDash([9, 5]);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    ctx.fillStyle = chainAligned ? "#58ff9a" : "#d69a42";
+    ctx.beginPath();
+    ctx.arc(anchorX, anchorY, 9, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.font = "13px Arial";
+    ctx.fillText("ANCHOR", anchorX - 27, anchorY - 18);
 }
 
 function drawCapstan() {
@@ -57,8 +79,7 @@ function drawCapstan() {
     ctx.stroke();
 
     for (let i = 0; i < 8; i++) {
-        const angle = (Math.PI * 2 / 8) * i;
-
+        const angle = Math.PI * 2 / 8 * i;
         ctx.beginPath();
         ctx.moveTo(Math.cos(angle) * 15, Math.sin(angle) * 15);
         ctx.lineTo(Math.cos(angle) * 55, Math.sin(angle) * 55);
@@ -70,15 +91,6 @@ function drawCapstan() {
     ctx.beginPath();
     ctx.arc(0, 0, 18, 0, Math.PI * 2);
     ctx.fillStyle = "#f5b942";
-    ctx.fill();
-
-    // Ratchet indicator
-    ctx.beginPath();
-    ctx.moveTo(0, -78);
-    ctx.lineTo(-10, -92);
-    ctx.lineTo(10, -92);
-    ctx.closePath();
-    ctx.fillStyle = "#ffcf54";
     ctx.fill();
 
     ctx.restore();
@@ -102,9 +114,14 @@ function drawInstructions() {
     ctx.font = "14px Arial";
     ctx.fillText("A / LEFT ARROW : ROTATE LEFT", 20, 30);
     ctx.fillText("D / RIGHT ARROW : ROTATE RIGHT", 20, 52);
-
     ctx.fillStyle = "#ffcf54";
     ctx.fillText("RATCHETS: " + ratchetCount, 20, 80);
+
+    ctx.fillStyle = chainAligned ? "#58ff9a" : "#ffbd59";
+    ctx.fillText(
+        chainAligned ? "CHAIN ALIGNED - READY TO HAUL" : "ALIGN THE CHAIN WITH THE ANCHOR",
+        20, 110
+    );
 }
 
 function updateGame() {
@@ -122,6 +139,7 @@ function updateGame() {
 function drawEnvironment() {
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     drawBackground();
+    drawChain();
     drawCapstan();
     drawBarge();
     drawInstructions();
@@ -142,7 +160,7 @@ document.addEventListener("keydown", (event) => {
 
     keys[key] = true;
 
-    if ((key === "a" || key === "d" || key === "arrowleft" || key === "arrowright") && !keys[key + "_pressed"]) {
+    if (["a", "d", "arrowleft", "arrowright"].includes(key) && !keys[key + "_pressed"]) {
         ratchetCount++;
         keys[key + "_pressed"] = true;
     }
