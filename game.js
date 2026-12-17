@@ -12,16 +12,28 @@ let score = 0;
 let ratchetCount = 0;
 let gameStarted = false;
 let levelComplete = false;
-let currentLevel = 3;
 let activeLane = 1;
 let temperature = 25;
 let temperatureDirection = 1;
 let instability = 0;
+let disruptionTimer = 0;
+let frame = 0;
 
 const barges = [
     { x: centerX + 180, y: centerY - 100, progress: 0, width: 65 },
     { x: centerX + 180, y: centerY + 100, progress: 0, width: 65 }
 ];
+
+const particles = [];
+
+for (let i = 0; i < 9; i++) {
+    particles.push({
+        angle: Math.random() * Math.PI * 2,
+        radius: 115 + Math.random() * 65,
+        speed: 0.008 + Math.random() * 0.008,
+        size: 4 + Math.random() * 3
+    });
+}
 
 function drawBackground() {
     ctx.fillStyle = "#07131d";
@@ -48,6 +60,28 @@ function drawBackground() {
         ctx.lineWidth = 3;
         ctx.stroke();
     }
+}
+
+function drawParticles() {
+    particles.forEach(particle => {
+        const x = centerX + Math.cos(particle.angle) * particle.radius;
+        const y = centerY + Math.sin(particle.angle) * particle.radius;
+
+        ctx.beginPath();
+        ctx.arc(x, y, particle.size + 5, 0, Math.PI * 2);
+        ctx.fillStyle = "rgba(255, 90, 60, 0.12)";
+        ctx.fill();
+
+        ctx.beginPath();
+        ctx.arc(x, y, particle.size, 0, Math.PI * 2);
+        ctx.fillStyle = "#ff765c";
+        ctx.fill();
+
+        ctx.beginPath();
+        ctx.arc(x - 10, y - 10, 2, 0, Math.PI * 2);
+        ctx.fillStyle = "#ffd4a3";
+        ctx.fill();
+    });
 }
 
 function drawCapstan() {
@@ -121,7 +155,7 @@ function drawHUD() {
     ctx.fillStyle = "#ffffff";
     ctx.font = "14px Arial";
 
-    ctx.fillText("LEVEL 3 - THERMAL INSTABILITY", 20, 30);
+    ctx.fillText("LEVEL 4 - DECAY CORRIDOR", 20, 30);
     ctx.fillText("A/D: ROTATE | SPACE: HAUL", 20, 55);
     ctx.fillText("1 / 2: SELECT LANE", 20, 80);
 
@@ -142,6 +176,7 @@ function drawHUD() {
 
     ctx.fillStyle = "#ffffff";
     ctx.fillText("SCORE: " + score, 20, 275);
+    ctx.fillText("PARTICLE TRAILS: " + particles.length, 20, 300);
 
     const barX = canvas.width - 220;
     ctx.fillText("TEMPERATURE: " + Math.round(temperature) + "°C", barX, 30);
@@ -160,10 +195,18 @@ function drawHUD() {
 
     ctx.fillStyle = "#ff654f";
     ctx.fillRect(barX, 97, 180 * instability / 100, 10);
+
+    if (disruptionTimer > 0) {
+        ctx.fillStyle = "#ff654f";
+        ctx.font = "bold 17px Arial";
+        ctx.fillText("PARTICLE DISRUPTION!", centerX - 100, 465);
+    }
 }
 
 function updateGame() {
     if (levelComplete) return;
+
+    frame++;
 
     temperature += temperatureDirection * 0.09;
 
@@ -185,6 +228,24 @@ function updateGame() {
         instability = Math.max(0, instability - 0.025);
     }
 
+    particles.forEach(particle => {
+        particle.angle += particle.speed;
+
+        const px = centerX + Math.cos(particle.angle) * particle.radius;
+        const py = centerY + Math.sin(particle.angle) * particle.radius;
+
+        const barge = barges[activeLane - 1];
+        const distance = Math.hypot(px - barge.x, py - barge.y);
+
+        if (distance < 24 && frame % 30 === 0) {
+            disruptionTimer = 90;
+        }
+    });
+
+    if (disruptionTimer > 0) {
+        disruptionTimer--;
+    }
+
     const thermalFactor = extreme ? 0.35 : 1;
     const alignmentTolerance = instability > 70 ? 0.12 : 0.25;
 
@@ -201,7 +262,7 @@ function updateGame() {
     const difference = Math.atan2(Math.sin(rotation), Math.cos(rotation));
     const aligned = Math.abs(difference) < alignmentTolerance;
 
-    if (aligned && keys[" "] && activeLane >= 1) {
+    if (aligned && keys[" "] && disruptionTimer === 0) {
         const barge = barges[activeLane - 1];
 
         if (barge.progress < 100) {
@@ -230,17 +291,18 @@ function drawCompletion() {
     ctx.textAlign = "center";
     ctx.fillStyle = "#58ff9a";
     ctx.font = "bold 25px Arial";
-    ctx.fillText("LEVEL 3 COMPLETE!", centerX, 225);
+    ctx.fillText("LEVEL 4 COMPLETE!", centerX, 225);
 
     ctx.fillStyle = "#ffffff";
     ctx.font = "15px Arial";
-    ctx.fillText("THERMAL INSTABILITY CONTROLLED", centerX, 260);
+    ctx.fillText("PARTICLE CORRIDOR CLEARED", centerX, 260);
     ctx.textAlign = "left";
 }
 
 function drawEnvironment() {
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     drawBackground();
+    drawParticles();
     drawTargets();
     drawCapstan();
     barges.forEach(drawBarge);
